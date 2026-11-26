@@ -19,6 +19,7 @@ from itertools import islice
 
 from openpyxl import load_workbook
 
+from adonai.regras import dinheiro, importacao_ctp
 from adonai.regras.exportacao import INICIOS_PERIGOSOS
 from adonai.regras.validacao import campos_do_produto, validar_formulario
 
@@ -155,20 +156,51 @@ def _linhas_csv(conteudo):
         raise ErroDeImportacao("Não consegui ler o CSV.") from None
 
 
+def _conferir_multiplicador(multiplicador):
+    """A planilha CTP não traz multiplicador: ele vem da escolha na tela."""
+    try:
+        valor = float(str(multiplicador).replace(",", "."))
+    except ValueError:
+        valor = None
+
+    if valor is None or not dinheiro.MULT_MIN <= valor <= dinheiro.MULT_MAX:
+        raise ErroDeImportacao(
+            "Para importar a planilha de custos, escolha um multiplicador "
+            "entre 1,5 e 4."
+        )
+
+    return valor
+
+
+def _tem_dados(celulas, indices=None):
+    """Há algo escrito na linha (ou só nas colunas 'indices', se informadas)?"""
+    if indices is not None:
+        celulas = [celulas[i] for i in indices if i < len(celulas)]
+    return any(_texto(valor) for valor in celulas)
+
+
 def _achar_cabecalho(linhas):
-    """Posição da linha de cabeçalho e o mapa campo -> número da coluna."""
+    """Posição do cabeçalho, formato ('adonai' ou 'ctp') e mapa nome -> coluna."""
     for posicao, (_, celulas) in enumerate(linhas[:LINHAS_DE_CABECALHO]):
         colunas = {
-            _normalizar(valor): indice
+            _normalizar(valor).replace("(r$)", "").strip(): indice
             for indice, valor in enumerate(celulas)
             if valor is not None
         }
+
         if all(nome in colunas for nome in OBRIGATORIAS):
-            return posicao, {c: i for c, i in colunas.items() if c in CAMPOS}
+            campos = {c: i for c, i in colunas.items() if c in CAMPOS}
+            return posicao, "adonai", campos
+
+        if all(nome in colunas for nome in importacao_ctp.OBRIGATORIAS):
+            campos = {c: i for c, i in colunas.items() if c in importacao_ctp.COLUNAS}
+            return posicao, "ctp", campos
 
     raise ErroDeImportacao(
         "Não achei o cabeçalho. A planilha precisa ter as colunas Nome, "
-        "Categoria, Estoque e Descrição, mais Preço (ou Custo e Multiplicador)."
+        "Categoria, Estoque e Descrição, mais Preço (ou Custo e Multiplicador). "
+        "Para a planilha de custos (CTP): Produto, Preço por Peça e "
+        "Quantidade de Peças."
     )
 
 
@@ -192,13 +224,20 @@ def _montar_formulario(celulas, colunas):
     return form
 
 
-def _produtos_das_linhas(linhas, nomes_existentes):
-    posicao, colunas = _achar_cabecalho(linhas)
+def _produtos_das_linhas(linhas, nomes_existentes, multiplicador=None):
+    posicao, formato, colunas = _achar_cabecalho(linhas)
+
+    if formato == "ctp":
+        multiplicador = _conferir_multiplicador(multiplicador)
+        # só é linha de produto se tiver nome ou preço (o resto são anotações)
+        indices = {colunas["produto"], colunas["preco por peca"]}
+    else:
+        indices = None
 
     com_dados = [
         (numero, celulas)
         for numero, celulas in linhas[posicao + 1:]
-        if any(_texto(valor) for valor in celulas)
+        if _tem_dados(celulas, indices)
     ]
     if len(com_dados) > LINHAS_MAXIMAS:
         raise ErroDeImportacao(
@@ -211,9 +250,18 @@ def _produtos_das_linhas(linhas, nomes_existentes):
     vistos = set()
 
     for numero, celulas in com_dados:
-        form = _montar_formulario(celulas, colunas)
+        if formato == "ctp":
+            textos = [_texto(valor) for valor in celulas]
+            form, erro, aviso = importacao_ctp.converter_linha(
+                textos, colunas, multiplicador
+            )
+            if aviso:
+                resultado.ignorados.append(f"Linha {numero}: {aviso}")
+                continue
+        else:
+            form, erro = _montar_formulario(celulas, colunas), None
 
-        erro = validar_formulario(form)
+        erro = erro or validar_formulario(form)
         if erro:
             resultado.erros.append(f"Linha {numero}: {erro}")
             continue
@@ -236,9 +284,11 @@ def _produtos_das_linhas(linhas, nomes_existentes):
 
     return resultado
 
-
-def ler_produtos(nome_arquivo, conteudo, nomes_existentes=()):
+def ler_produtos(nome_arquivo, conteudo, nomes_existentes=(), multiplicador=None):
     """Lê o arquivo enviado e devolve um ResultadoImportacao.
+
+    Reconhece sozinho o formato (ADONAI ou planilha de custos CTP). Para a
+    planilha CTP, o multiplicador é obrigatório: ela não traz um.
 
     Problemas do arquivo inteiro levantam ErroDeImportacao. Problemas de
     linhas ficam em resultado.erros, para a rota decidir (tudo ou nada).
@@ -255,4 +305,4 @@ def ler_produtos(nome_arquivo, conteudo, nomes_existentes=()):
     else:
         raise ErroDeImportacao("Envie um arquivo .xlsx ou .csv.")
 
-    return _produtos_das_linhas(linhas, nomes_existentes)
+    return _produtos_das_linhas(linhas, nomes_existentes, multiplicador)
