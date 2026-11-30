@@ -14,8 +14,8 @@ from flask import (
     url_for,
 )
 
-from adonai.dados import produtos
-from adonai.regras import exportacao, fotos
+from adonai.dados import multiplicadores, produtos
+from adonai.regras import exportacao, fotos, importacao
 from adonai.regras.validacao import campos_do_produto, validar_formulario
 
 bp = Blueprint("produtos", __name__)
@@ -198,3 +198,48 @@ def exportar(formato):
             "Cache-Control": "no-store",
         },
     )
+@bp.route("/produtos/importar", methods=["GET", "POST"])
+def importar():
+    """IMPORTAR — cadastra produtos de uma planilha (.xlsx) ou CSV, tudo ou nada."""
+
+    contexto = {
+        "multiplicadores": multiplicadores.listar_multiplicadores(),
+        "resultado": None,
+        "importados": 0,
+    }
+
+    if request.method == "POST":
+        arquivo = request.files.get("arquivo")
+
+        if arquivo is None or not arquivo.filename:
+            flash("Escolha um arquivo para importar.", "erro")
+            return render_template("importar.html", **contexto)
+
+        try:
+            resultado = importacao.ler_produtos(
+                arquivo.filename,
+                arquivo.read(),
+                produtos.nomes_cadastrados(),
+                request.form.get("multiplicador") or None,
+            )
+        except importacao.ErroDeImportacao as erro:
+            flash(str(erro), "erro")
+            return render_template("importar.html", **contexto)
+
+        contexto["resultado"] = resultado
+
+        if resultado.erros:
+            flash(
+                "Nada foi importado. Corrija as linhas abaixo e envie de novo.",
+                "erro",
+            )
+        elif not resultado.produtos:
+            flash("Nenhum produto novo para importar.", "erro")
+        else:
+            contexto["importados"] = produtos.criar_varios(resultado.produtos)
+            flash(
+                f"{contexto['importados']} produto(s) importado(s) com sucesso.",
+                "sucesso",
+            )
+
+    return render_template("importar.html", **contexto)

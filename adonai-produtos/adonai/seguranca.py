@@ -30,5 +30,8 @@ def registrar(app):
 
     @app.errorhandler(RequestEntityTooLarge)
     def arquivo_grande_demais(erro):
-        flash("A foto deve ter no máximo 2 MB.", "erro")
+        if request.endpoint == "produtos.importar":
+            flash("A planilha deve ter no máximo 2 MB.", "erro")
+        else:
+            flash("A foto deve ter no máximo 2 MB.", "erro")
         return redirect(request.path)

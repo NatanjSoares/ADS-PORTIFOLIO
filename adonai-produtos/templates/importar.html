@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% block titulo %}Importar produtos{% endblock %}
+{% block conteudo %}
+<h1>Importar produtos</h1>
+
+<form class="form-importar" method="POST" enctype="multipart/form-data"
+      action="{{ url_for('produtos.importar') }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+  <label for="arquivo">Arquivo (.xlsx ou .csv, até 2 MB)</label>
+  <input type="file" id="arquivo" name="arquivo" accept=".xlsx,.csv" required>
+
+  <label for="multiplicador">Multiplicador (só para a planilha de custos CTP)</label>
+  <select id="multiplicador" name="multiplicador">
+    <option value="">Escolha...</option>
+    {% for m in multiplicadores %}
+    <option value="{{ m.valor }}">{{ m.nome }} (×{{ m.valor }})</option>
+    {% endfor %}
+  </select>
+
+  <div class="acoes">
+    <button type="submit">Importar</button>
+    <a class="botao" href="{{ url_for('produtos.listar') }}">Voltar</a>
+  </div>
+</form>
+
+<div class="importar-ajuda">
+  <h2>Como preparar o arquivo</h2>
+  <ul>
+    <li><strong>Formato do ADONAI:</strong> colunas Nome, Categoria, Estoque, Descrição e Preço (ou Custo e Multiplicador). Embalagem e Frete são opcionais. Dica: exporte a lista, edite e importe de volta.</li>
+    <li><strong>Planilha de custos (CTP):</strong> colunas Produto, Preço por Peça e Quantidade de Peças (Frete Total e Embalagem por Peça são opcionais). Escolha o multiplicador acima.</li>
+    <li>Só produtos novos são cadastrados: nomes que já existem são ignorados.</li>
+    <li>Se alguma linha tiver erro, nada é importado.</li>
+  </ul>
+</div>
+
+{% if resultado %}
+<div class="importar-resultado">
+  {% if importados %}
+  <p class="sucesso">Produtos importados: {{ importados }}.
+    <a href="{{ url_for('produtos.listar') }}">Ver a lista</a></p>
+  {% endif %}
+
+  {% if resultado.erros %}
+  <h2>Linhas com problema ({{ resultado.erros|length }})</h2>
+  <ul class="importar-erros">
+    {% for item in resultado.erros[:50] %}
+    <li>{{ item }}</li>
+    {% endfor %}
+  </ul>
+  {% if resultado.erros|length > 50 %}
+  <p>... e mais {{ resultado.erros|length - 50 }} linhas com problema.</p>
+  {% endif %}
+  {% endif %}
+
+  {% if resultado.ignorados %}
+  <h2>Ignorados ({{ resultado.ignorados|length }})</h2>
+  <ul class="importar-ignorados">
+    {% for item in resultado.ignorados[:50] %}
+    <li>{{ item }}</li>
+    {% endfor %}
+  </ul>
+  {% if resultado.ignorados|length > 50 %}
+  <p>... e mais {{ resultado.ignorados|length - 50 }} ignorados.</p>
+  {% endif %}
+  {% endif %}
+</div>
+{% endif %}
+{% endblock %}
