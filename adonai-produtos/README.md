@@ -19,7 +19,9 @@ Projeto de portfólio do curso de Análise e Desenvolvimento de Sistemas, com id
 - **Dinheiro em centavos:** valores guardados como inteiros e calculados com `Decimal`, sem erros de arredondamento
 - **Validação no servidor**, com mensagens de erro e de sucesso
 - **Docker** com volumes para o banco e para as fotos
-- **Testes automatizados** (233) rodando no GitHub Actions a cada push
+- **Exportação para Excel e CSV** da lista de produtos, respeitando a busca
+- **Importação de planilhas** (`.xlsx` ou `.csv`) nos formatos do ADONAI e da planilha de custos (CTP), só com produtos novos e no modo "tudo ou nada"
+- **Testes automatizados** (303) rodando no GitHub Actions a cada push
 
 ## Telas
 
@@ -48,10 +50,22 @@ Exemplo: custo R$ 20,00, embalagem R$ 5,00 e multiplicador ×2,5 resultam em pre
 
 Se o produto não usa multiplicador, o preço é informado manualmente. Embalagem e frete são opcionais (padrão R$ 0,00).
 
+## Exportar e importar planilhas
+
+**Exportar:** na lista de produtos, os botões "Exportar Excel" e "Exportar CSV" geram um arquivo com ID, nome, categoria, custo, embalagem, custo + embalagem, multiplicador, preço, estoque e descrição. A busca (`?q=`) é respeitada. Textos que começam com `=`, `+`, `-` ou `@` são neutralizados para não virarem fórmulas.
+
+**Importar:** o botão "Importar produtos" aceita `.xlsx` e `.csv`. O formato é reconhecido pelo cabeçalho.
+
+- **Formato do ADONAI:** o mesmo da exportação. Obrigatórias: Nome, Categoria, Estoque, Descrição e Preço (ou Custo e Multiplicador). Embalagem e Frete são opcionais.
+- **Planilha de custos (CTP):** obrigatórias Produto, Preço por Peça e Quantidade de Peças. O frete total é dividido pela quantidade e somado ao custo, o multiplicador é escolhido na tela e a categoria é deduzida da primeira palavra do nome.
+
+**Regras:** só cadastra produtos **novos** (nome já existente é ignorado e listado); se qualquer linha tiver erro, **nada é gravado** e a tela lista "Linha N: ..."; usa as mesmas validações do cadastro. Limites: 2 MB por arquivo e 1.000 linhas. O arquivo é lido na memória e nunca é salvo, e planilhas com macros (`.xlsm`) são recusadas.
+
 ## Tecnologias
 
 - Python 3.13 e Flask
 - SQLite
+- openpyxl (leitura e escrita de planilhas Excel)
 - Jinja2, HTML5 e CSS3 (variáveis, grid e flexbox, em módulos)
 - JavaScript e Chart.js
 - Flask-WTF (CSRF) e Flask-Limiter (limite de tentativas)
@@ -71,9 +85,9 @@ adonai-produtos/
 │   ├── extensoes.py       # CSRF e limite de tentativas
 │   ├── seguranca.py       # login obrigatório e tratamento de erros
 │   ├── rotas/             # blueprints: auth, produtos, multiplicadores e dashboard
-│   ├── regras/            # validação, dinheiro, fotos e estatísticas
+│   ├── regras/            # validação, dinheiro, fotos, estatísticas, exportação e importação
 │   └── dados/             # banco, produtos, multiplicadores e usuários
-├── templates/             # base, home, listar, form, multiplicadores, dashboard, login
+├── templates/             # base, home, listar, form, importar, multiplicadores, dashboard, login
 ├── static/
 │   ├── css/               # CSS modular (main.css importa os demais)
 │   ├── js/                # preco.js, foto.js, ampliar.js e dashboard.js
@@ -196,6 +210,8 @@ Todas exigem login, exceto `/login` e os arquivos estáticos.
 | `/novo` | GET, POST | Cadastrar produto |
 | `/editar/<id>` | GET, POST | Editar produto e foto |
 | `/excluir/<id>` | POST | Excluir produto e foto |
+| `/produtos/exportar/<formato>` | GET | Exportar a lista em `xlsx` ou `csv` |
+| `/produtos/importar` | GET, POST | Importar produtos de uma planilha |
 | `/multiplicadores` | GET, POST | Listar, criar e editar multiplicadores |
 | `/multiplicadores/<id>/excluir` | POST | Excluir multiplicador |
 | `/dashboard` | GET | Indicadores e gráficos |
@@ -217,10 +233,12 @@ pip install -r requirements-dev.txt
 python -m pytest -v
 ```
 
-São **233 testes**, com banco e pasta de fotos temporários (nada do seu ambiente é alterado):
+São **303 testes**, com banco e pasta de fotos temporários (nada do seu ambiente é alterado):
 
 - **Banco e dinheiro:** criar, buscar, atualizar e excluir; cálculo com embalagem; arredondamento; migrações de bancos antigos
 - **Fotos:** formatos aceitos e recusados, arquivo falso com extensão de imagem, limite de tamanho, nomes maliciosos e remoção
+- **Exportação:** colunas, formato Excel e CSV, neutralização de fórmulas e rota protegida por login
+- **Importação:** leitura dos dois formatos, validações, "tudo ou nada", nomes repetidos e limites de tamanho
 - **Rotas:** cadastro, edição e exclusão (com e sem foto), validações, multiplicadores e dashboard
 - **Segurança:** acesso sem login, senha com hash, token CSRF obrigatório, limite de tentativas e upload sem login
 - **Guardas:** todo formulário tem token CSRF, todo arquivo citado nos templates e nos CSS existe, o `main.css` importa todos os módulos e os arquivos de configuração protegem segredos
