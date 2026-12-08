@@ -13,3 +13,5 @@ backup/
 *.md
 static/uploads/
 .ruff_cache/
+.env.*
+.kilo/
