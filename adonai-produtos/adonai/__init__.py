@@ -1,6 +1,7 @@
 """Pacote do sistema: aqui nasce o app (create_app)."""
 
 from flask import Flask
+from werkzeug.middleware.proxy_fix import ProxyFix
 
 from adonai.config import RAIZ, carregar_config
 from adonai.extensoes import csrf, limiter
@@ -23,6 +24,17 @@ def create_app(config=None):
     if config:
         app.config.update(config)
 
+    proxy_fix_x_for = app.config["PROXY_FIX_X_FOR"]
+
+    if proxy_fix_x_for > 0:
+        app.wsgi_app = ProxyFix(
+            app.wsgi_app,
+            x_for=proxy_fix_x_for,
+            x_proto=0,
+            x_host=0,
+            x_port=0,
+            x_prefix=0,
+        )
     csrf.init_app(app)
     limiter.init_app(app)
     registrar_seguranca(app)

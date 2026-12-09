@@ -41,3 +41,7 @@ def test_web_em_modo_seguro(compose):
 
 def test_somente_o_proxy_publica_portas(compose):
     assert compose["services"]["caddy"]["ports"] == ["80:80", "443:443"]
+def test_proxy_fix_configurado_para_um_proxy_confiavel(compose):
+    web = compose["services"]["web"]
+
+    assert web["environment"]["PROXY_FIX_X_FOR"] == "1"
