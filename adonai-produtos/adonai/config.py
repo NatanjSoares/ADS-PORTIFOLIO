@@ -11,6 +11,9 @@ def caminho_do_banco():
     """Arquivo do banco: DB_PATH, ou produtos.db na raiz do projeto."""
     return Path(os.environ.get("DB_PATH", RAIZ / "produtos.db"))
 
+def caminho_das_fotos():
+    """Pasta das fotos: UPLOAD_DIR, ou static/uploads na raiz do projeto."""
+    return Path(os.environ.get("UPLOAD_DIR", RAIZ / "static" / "uploads"))
 
 def carregar_config():
     chave = os.environ.get("SECRET_KEY")
